@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Turbo Kapışma: 2P Yarış</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #111622;
+      color: #f4f7fb;
+      font-family: Arial, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      gap: 10px;
+    }
+    .hud {
+      display: flex;
+      gap: 24px;
+      font-size: 16px;
+      font-weight: bold;
+    }
+    canvas {
+      border: 4px solid #334155;
+      border-radius: 10px;
+      background: #1e293b;
+      box-shadow: 0 12px 30px rgba(0,0,0,0.45);
+    }
+    .info {
+      font-size: 13px;
+      color: #cbd5e1;
+      text-align: center;
+    }
+    button {
+      padding: 8px 16px;
+      border: none;
+      border-radius: 6px;
+      background: #22c55e;
+      color: #0f172a;
+      font-weight: bold;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div class="hud">
+    <div id="p1Score">P1 (A/D): 0</div>
+    <div id="timer">Süre: 30s</div>
+    <div id="p2Score">P2 (◀/▶): 0</div>
+  </div>
+  <canvas id="game" width="520" height="640"></canvas>
+  <div class="info">1. Oyuncu: <b>A / D</b> &nbsp;|&nbsp; 2. Oyuncu: <b>Sol / Sağ Ok</b> &nbsp;|&nbsp; <button id="restartBtn">Yeniden Başlat</button></div>
+
+  <script>
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+    const p1El = document.getElementById("p1Score");
+    const p2El = document.getElementById("p2Score");
+    const timerEl = document.getElementById("timer");
+    const restartBtn = document.getElementById("restartBtn");
+
+    const road = { x: 70, w: 380 };
+    const keys = {};
+    let cars, obstacles, frame, timeLeft, gameOver, winnerText, animId;
+
+    function init() {
+      cars = [
+        { name: "P1", x: 155, y: 530, w: 44, h: 76, color: "#ef4444", score: 0, speed: 5.5 },
+        { name: "P2", x: 320, y: 530, w: 44, h: 76, color: "#3b82f6", score: 0, speed: 5.5 }
+      ];
+      obstacles = [];
+      frame = 0;
+      timeLeft = 30;
+      gameOver = false;
+      winnerText = "";
+      updateHud();
+      if (animId) cancelAnimationFrame(animId);
+      loop();
+    }
+
+    function updateHud() {
+      p1El.textContent = `P1 (A/D): ${cars[0].score}`;
+      p2El.textContent = `P2 (◀/▶): ${cars[1].score}`;
+      timerEl.textContent = `Süre: ${Math.ceil(timeLeft)}s`;
+    }
+
+    function spawnObstacle() {
+      const laneW = road.w / 4;
+      const lane = Math.floor(Math.random() * 4);
+      obstacles.push({
+        x: road.x + lane * laneW + (laneW - 42) / 2,
+        y: -70,
+        w: 42,
+        h: 64,
+        speed: 4.5 + Math.random() * 2.5,
+        color: "#f59e0b"
+      });
+    }
+
+    function hits(a, b) {
+      return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+    }
+
+    function update(dt) {
+      if (gameOver) return;
+
+      timeLeft -= dt;
+      if (timeLeft <= 0) {
+        timeLeft = 0;
+        gameOver = true;
+        if (cars[0].score > cars[1].score) winnerText = "Kazanan: 1. Oyuncu (Kırmızı)!";
+        else if (cars[1].score > cars[0].score) winnerText = "Kazanan: 2. Oyuncu (Mavi)!";
+        else winnerText = "Berabere!";
+      }
+
+      if (keys["KeyA"]) cars[0].x -= cars[0].speed;
+      if (keys["KeyD"]) cars[0].x += cars[0].speed;
+      if (keys["ArrowLeft"]) cars[1].x -= cars[1].speed;
+      if (keys["ArrowRight"]) cars[1].x += cars[1].speed;
+
+      for (const c of cars) {
+        c.x = Math.max(road.x + 4, Math.min(road.x + road.w - c.w - 4, c.x));
+      }
+
+      frame++;
+      if (frame % 36 === 0) spawnObstacle();
+
+      for (let i = obstacles.length - 1; i >= 0; i--) {
+        const o = obstacles[i];
+        o.y += o.speed;
+
+        for (const c of cars) {
+          if (hits(c, o)) {
+            c.score = Math.max(0, c.score - 2);
+            o.y = canvas.height + 100;
+          }
+        }
+
+        if (o.y > canvas.height + 60) {
+          obstacles.splice(i, 1);
+          cars[0].score += 1;
+          cars[1].score += 1;
+        }
+      }
+
+      updateHud();
+    }
+
+    function drawCar(c) {
+      ctx.fillStyle = c.color;
+      ctx.fillRect(c.x, c.y, c.w, c.h);
+      ctx.fillStyle = "#0f172a";
+      ctx.fillRect(c.x + 6, c.y + 10, c.w - 12, 18);
+      ctx.fillStyle = "#fef08a";
+      ctx.fillRect(c.x + 5, c.y + 2, 8, 5);
+      ctx.fillRect(c.x + c.w - 13, c.y + 2, 8, 5);
+    }
+
+    function draw() {
+      ctx.fillStyle = "#166534";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      ctx.fillStyle = "#334155";
+      ctx.fillRect(road.x, 0, road.w, canvas.height);
+
+      ctx.strokeStyle = "#f8fafc";
+      ctx.lineWidth = 4;
+      ctx.setLineDash([24, 24]);
+      ctx.lineDashOffset = -(frame * 5) % 48;
+      for (let i = 1; i < 4; i++) {
+        const x = road.x + (road.w / 4) * i;
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, canvas.height);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+
+      for (const o of obstacles) {
+        ctx.fillStyle = o.color;
+        ctx.fillRect(o.x, o.y, o.w, o.h);
+      }
+
+      for (const c of cars) drawCar(c);
+
+      if (gameOver) {
+        ctx.fillStyle = "rgba(0,0,0,0.72)";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "bold 32px Arial";
+        ctx.textAlign = "center";
+        ctx.fillText("Yarış Bitti!", canvas.width / 2, 280);
+        ctx.font = "24px Arial";
+        ctx.fillText(winnerText, canvas.width / 2, 330);
+        ctx.font = "16px Arial";
+        ctx.fillText("Tekrar oynamak için Yeniden Başlat'a bas", canvas.width / 2, 375);
+      }
+    }
+
+    let lastTime = performance.now();
+    function loop(now = performance.now()) {
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+      update(dt);
+      draw();
+      animId = requestAnimationFrame(loop);
+    }
+
+    window.addEventListener("keydown", (e) => { keys[e.code] = true; });
+    window.addEventListener("keyup", (e) => { keys[e.code] = false; });
+    restartBtn.addEventListener("click", init);
+
+    init();
+  </script>
+</body>
+</html>
